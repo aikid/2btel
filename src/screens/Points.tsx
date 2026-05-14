@@ -137,6 +137,7 @@ export function Points(){
             setIsLoading(true);
             const response = await api.get(`/inventario?dataFinal=${dataFinal}&dataInicial=${dataInicial}&pageSize=50`, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
            if(response.data && response.data.list){
+            console.log('Response pontos: ', response.data.list);
             setPoints(response.data.list);
            }
         }catch(e){

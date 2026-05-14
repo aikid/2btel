@@ -224,15 +224,16 @@ export function CreatePoint(){
                 longitude: 0
             })
             setLoad(false);
+            console.log('Dados: ', response.data);
             resetForm();
             return toast.show({
                 placement: "top",
                 duration: 1000,
                 render: ({ id }) => (
-                    <ToastMessage id={id} title="Sucesso" description="Apontamento criado com sucesso!" action="success" onClose={()=>navigation.navigate("points")} />
+                    <ToastMessage id={id} title="Sucesso" description="Apontamento criado com sucesso!" action="success" onClose={()=>navigation.navigate("pointsItens",{ pointID: response.data.id })} />
                 ),
                 onCloseComplete() {
-                    navigation.navigate("points", { refresh: true})
+                    navigation.navigate("pointsItens",{ pointID: response.data.id })
                 },
             })
         } catch(e){
