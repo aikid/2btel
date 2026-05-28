@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import { createBottomTabNavigator, BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { gluestackUIConfig } from '../../config/gluestack-ui.config'
 import { Home } from '@screens/Home';
@@ -8,10 +7,12 @@ import { PointsItens } from '@screens/PointsItens';
 import { CreatePoint } from '@screens/CreatePoint';
 import { CreatePointIten } from '@screens/CreatePointIten';
 import { ScanPoint } from '@screens/ScanPoint';
+import { Automation } from '@screens/Automation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import HomeSvg from '@assets/home.svg';
 import ProfileSvg from "@assets/profile.svg";
 import HistorySvg from "@assets/history.svg"
+import { Settings } from 'lucide-react-native';
 
 
 
@@ -23,6 +24,7 @@ type AppRoutes = {
     createPoint: undefined;
     createPointIten: undefined;
     scanPoint: undefined;
+    automation: undefined;
 }
 
 export type AppNavigatorRoutesProps = BottomTabNavigationProp<AppRoutes>;
@@ -56,6 +58,7 @@ export function AppRoutes(){
             <Screen name="createPoint" component={CreatePoint} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="createPointIten" component={CreatePointIten} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="scanPoint" component={ScanPoint} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
+            <Screen name="automation" component={Automation} options={{ tabBarIcon: ({ color }) => <Settings color={color} size={iconSize} />}}/>
         </Navigator>
     )
 }

@@ -66,7 +66,8 @@ export function Home(){
                 <HomeHeader />
                 <VStack mb="$6">
                     <Heading color="white" fontSize="$sm" fontFamily="$heading" mb="$4">
-                        Apontamentos por Tipo
+                        Apontamentos por Tipo/n
+                        Beleza é meu brother
                     </Heading>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                         <PieChart />
