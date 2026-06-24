@@ -13,6 +13,7 @@ import HomeSvg from '@assets/home.svg';
 import ProfileSvg from "@assets/profile.svg";
 import HistorySvg from "@assets/history.svg"
 import { Settings } from 'lucide-react-native';
+import { Audit } from '@screens/Audit';
 
 
 
@@ -25,6 +26,7 @@ type AppRoutes = {
     createPointIten: undefined;
     scanPoint: undefined;
     automation: undefined;
+    audit: undefined;
 }
 
 export type AppNavigatorRoutesProps = BottomTabNavigationProp<AppRoutes>;
@@ -59,6 +61,7 @@ export function AppRoutes(){
             <Screen name="createPointIten" component={CreatePointIten} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="scanPoint" component={ScanPoint} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="automation" component={Automation} options={{ tabBarIcon: ({ color }) => <Settings color={color} size={iconSize} />}}/>
+            <Screen name="audit" component={Audit} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none'}}} />
         </Navigator>
     )
 }

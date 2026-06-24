@@ -2,6 +2,10 @@ import { useState } from "react";
 import { Pressable, ScrollView, Switch, TextInput } from "react-native";
 import { Box, HStack, Text, VStack } from "@gluestack-ui/themed";
 import { ScreenHeader } from "@components/ScreenHeader";
+import { useNavigation } from "@react-navigation/native";
+import { AppNavigatorRoutesProps } from "@routes/app.routes";
+import { Button } from "@components/Button";
+
 
 import appSettings from "../../appsettings.json";
 
@@ -58,6 +62,8 @@ function BooleanField({ label, value, onChangeValue }: BooleanFieldProps) {
 }
 
 export function Automation() {
+    const navigation = useNavigation<AppNavigatorRoutesProps>();
+
     const [settings, setSettings] = useState({
         ...appSettings,
         MaxDelaySeconds: String(appSettings.MaxDelaySeconds),
@@ -72,6 +78,10 @@ export function Automation() {
     const [selectedTransactions, setSelectedTransactions] = useState(
         appSettings.TransacoesHabilitadas.split(";")
     );
+
+    function handleOpenAudit() {
+        navigation.navigate("audit");
+    }
 
     function updateField(field: keyof typeof settings, value: string) {
         setSettings((previousSettings) => ({
@@ -117,6 +127,12 @@ export function Automation() {
             <ScreenHeader title="Configuração" />
 
             <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 48 }}>
+                <Button
+                    title="Abrir Auditoria"
+                    onPress={handleOpenAudit}
+                />
+
+                <Box h={1} bg="$gray400" my="$5" />
 
                 <Box
                     borderWidth={1}
