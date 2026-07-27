@@ -102,10 +102,11 @@ export function Points(){
                 )
             })
         }
-        
+        console.log('Token: ', user.accessToken);
+        console.log('Selected Group: ', selectedGroupValue);
         const groupFinded = Array.isArray(groups) ? groups.find(g => g.id === selectedGroupValue) : undefined;
         const subGroupFinded = Array.isArray(subGroups) ? subGroups.find(g => g.id === selectedSubGroupValue) : undefined;
-
+        console.log('Group Finded: ', groupFinded);
         if(!groupFinded || groupFinded == undefined){
             return toast.show({
                 placement: "top",
@@ -114,22 +115,38 @@ export function Points(){
                 )
             })
         }
-        const url = `auth/trocar-filial?entidadeId=${groupFinded.entidadeId}${subGroupFinded ? '&filialId='+ subGroupFinded.filialId : ''}`;
-        const response = await api.get(url, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
-        if(response.data){
-            const {accessToken, expiresIn, refreshToken} = response.data
-            await updateProfileAndPermissions({
-                ...user,
-                entidadeId: groupFinded.entidadeId,
-                dominio: groupFinded.dominio,
-                hasSetGroup: true,
-                accessToken: accessToken,
-                refreshToken: expiresIn,
-                expiresIn: refreshToken,
-            })
-        }
-        setShowModal(false);
-        getUserPoints();
+
+        try{
+            const url = `auth/trocar-filial?entidadeId=${groupFinded.entidadeId}${subGroupFinded ? '&filialId='+ subGroupFinded.filialId : ''}`;
+            const response = await api.get(url, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
+            console.log('Response troca grupo: ', response.data);
+            
+            if(response.data){
+                const {accessToken, expiresIn, refreshToken} = response.data
+                await updateProfileAndPermissions({
+                    ...user,
+                    entidadeId: groupFinded.entidadeId,
+                    dominio: groupFinded.dominio,
+                    hasSetGroup: true,
+                    accessToken: accessToken,
+                    refreshToken: expiresIn,
+                    expiresIn: refreshToken,
+                })
+            }
+            setShowModal(false);
+            getUserPoints();
+        } catch(e){
+            console.log('Erro: ', e)
+            if(axios.isAxiosError(e)){
+                console.log('Erro: ', e.response?.data?.errors ? e.response?.data?.errors : 'Erro desconhecido');
+                return toast.show({
+                    placement: "top",
+                    render: ({ id }) => (
+                        <ToastMessage id={id} title="Erro ao trocar grupos" description={e.response?.data?.errors[0]} action="error" onClose={()=>toast.close(id)} />
+                    )
+                })
+            }
+        } 
     }
 
     async function getUserPoints() {

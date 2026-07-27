@@ -1,22 +1,44 @@
-import { VStack, HStack, Heading } from "@gluestack-ui/themed";
+import { ScrollView } from 'react-native';
+import { VStack, Heading } from "@gluestack-ui/themed";
 import { BarChart as BChart } from "react-native-gifted-charts";
 
-export function BarChart (){
-    const data=[ 
-        {value:50, dataPointText: '50', label: "Maquina", frontColor: '#F75A68'},
-        {value:80, dataPointText: '80', label: "Deposito", frontColor: '#22c55e'},
-        {value:90, dataPointText: '90', label: "Expedicao", frontColor: '#0077E6'},
-        {value:70, dataPointText: '70', label: "Recebimento", frontColor: '#eab308'},
-        {value:50, dataPointText: '50', label: "Outros", frontColor: '#29292E'},
-    ]
+type BarDataItem = {
+    value: number;
+    label: string;
+    frontColor: string;
+};
 
+type Props = {
+    data: BarDataItem[];
+};
+
+export function BarChart({ data }: Props){
     return(
-        <VStack bg="$textLight0" alignItems="center" p="$2" pr="$4" m="$4" rounded="$md" mb="$3">
-            <Heading fontSize="$sm" color="$gray500" fontFamily="$heading" mb="$3">Quantidade de apontamentos por tipo</Heading>
-            <BChart 
-                data={data}
-                barWidth={40}
-            />;
+        <VStack bg="$white" rounded="$xl" p="$4" mb="$4"
+            style={{ shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 }}
+        >
+            <Heading color="$gray700" fontSize="$sm" fontFamily="$heading" mb="$4">
+                Volume por Tipo
+            </Heading>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <BChart
+                    data={data}
+                    barWidth={44}
+                    barBorderRadius={6}
+                    yAxisColor="#00000015"
+                    xAxisColor="#00000015"
+                    yAxisTextStyle={{ color: '#555', fontSize: 10 }}
+                    xAxisLabelTextStyle={{ color: '#555', fontSize: 9 }}
+                    noOfSections={4}
+                    rulesColor="#00000010"
+                    backgroundColor="transparent"
+                    showValuesAsTopLabel
+                    topLabelTextStyle={{ color: '#333', fontSize: 11, fontWeight: 'bold' }}
+                    spacing={20}
+                    initialSpacing={14}
+                    endSpacing={14}
+                />
+            </ScrollView>
         </VStack>
     );
 }
