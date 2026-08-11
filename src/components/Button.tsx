@@ -23,7 +23,11 @@ export function Button({ title, variant = "solid", isLoading = false, ...rest }:
             { isLoading ? ( 
                 <ButtonSpinner color="$white"/>
             ):( 
-                <Text color="$white" fontFamily="$heading" fontSize="$sm">
+                <Text
+                    color={variant === "outline" ? "$green400" : "$white"}
+                    fontFamily="$heading"
+                    fontSize="$sm"
+                >
                     {title}
                 </Text>
             )}
