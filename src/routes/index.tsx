@@ -1,11 +1,14 @@
-import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
+import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from "@react-navigation/native";
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Box } from "@gluestack-ui/themed";
 import { gluestackUIConfig } from '../../config/gluestack-ui.config';
 import { useAuth } from "@hooks/useAuth";
 import { AuthRoutes } from "./auth.routes";
-import { AppRoutes } from "./app.routes";
+import { AppRoutes, type AppRoutes as AppRoutesParams } from "./app.routes";
 import { Loading } from "@components/Loading";
+import { ConnectionMonitor } from "@components/ConnectionMonitor";
+
+const navigationRef = createNavigationContainerRef<AppRoutesParams>();
 
 export function Routes(){
     const { user, isLoadingStorageData } = useAuth();
@@ -19,8 +22,15 @@ export function Routes(){
     return (
         <Box flex={1} bg="$success100">
             <SafeAreaProvider>
-                <NavigationContainer theme={theme}>
-                    {user.id ? <AppRoutes /> : <AuthRoutes />}
+                <NavigationContainer ref={navigationRef} theme={theme}>
+                    {user.id ? (
+                        <>
+                            <ConnectionMonitor onOpenPoints={() => {
+                                if (navigationRef.isReady()) navigationRef.navigate('points');
+                            }} />
+                            <AppRoutes />
+                        </>
+                    ) : <AuthRoutes />}
                 </NavigationContainer>
             </SafeAreaProvider>
         </Box>

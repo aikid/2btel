@@ -170,7 +170,7 @@ export function PointsItens(){
                 </VStack>
             }
             <VStack px="$8" pt="$4" pb="$4">
-                <Button title="Adicionar Itens ao Apontamento" variant="solid" onPress={() => handleOpenCreatePointIten(point)} />
+                <Button title="Adicionar Itens ao Apontamento" variant="solid" disabled={!point} onPress={() => point && handleOpenCreatePointIten(point)} />
             </VStack>
         </VStack>
     )

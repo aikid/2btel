@@ -20,6 +20,11 @@ import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown';
 
 import { PointsDTO } from '@dtos/PointsDTO';
 import { ScanLine } from 'lucide-react-native';
+import NetInfo from '@react-native-community/netinfo';
+import { enqueueRequest } from '@storage/storageSyncQueue';
+
+type AutocompleteItem = { id: string; title: string };
+type Product = { id: string; codigo: string; descricao: string; descricaoSubCategoria?: string };
 
 type RouteParamsProps = {
     point: PointsDTO
@@ -28,8 +33,8 @@ type RouteParamsProps = {
 type FormDataProps = {
     codigo: string;
     quantidade: string;
-    chave?: string | null;
-    codigoProduto?: string;
+    chave?: string;
+    codigoProduto?: string | null;
 };
 
 const defaultPoint = [
@@ -62,8 +67,8 @@ export function CreatePointIten(){
             resolver: yupResolver(pointUpSchema)
     });
     const [loading, setLoading] = useState(false);
-    const [dataProduto, setDataProduto] = useState([]);
-    const [dataProdutos, setDataProdutos] = useState([]);
+    const [dataProduto, setDataProduto] = useState<AutocompleteItem[]>([]);
+    const [dataProdutos, setDataProdutos] = useState<Product[]>([]);
     const [produtoProps, setProdutoPros] = useState({
           produtoId: '',
           codigoProduto: '',
@@ -74,7 +79,7 @@ export function CreatePointIten(){
     const [cameraVisible, setCameraVisible] = useState(false);
     const [isScanning, setIsScanning] = useState(false);
     const [permission, requestPermission] = useCameraPermissions();
-    const [dataEan, setDataEan] = useState({});
+    const [dataEan, setDataEan] = useState<AutocompleteItem | null>(null);
     const [eanEnabled, setEanEnabled] = useState(false);
     const [isExpired, setIsExpired] = useState(false);
     function handleBackToPointList(){
@@ -99,13 +104,13 @@ export function CreatePointIten(){
         setHasOcOption(false);
         setDropdownKey((prev) => prev + 1);
         setEanEnabled(false);
-        setDataEan({});
+        setDataEan(null);
     }
 
 
     async function getProduto(text: string){
         console.log(text);
-        let matriculas_lista = [];
+        let matriculas_lista: AutocompleteItem[] = [];
         if(text.length >= 3){
             setLoading(true);
             api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
@@ -159,10 +164,9 @@ export function CreatePointIten(){
             }
         } catch(e){
             console.log('Erro: ',e);
-            console.log('Erro: ',e.response?.data);
-            console.log('Erro: ',e.response?.data?.errors);
             setLoading(false);
             if(axios.isAxiosError(e)){
+                console.log('Erro: ',e.response?.data?.errors);
                 return toast.show({
                     placement: "top",
                     duration: 1000,
@@ -177,14 +181,49 @@ export function CreatePointIten(){
     async function handlePointIten({ quantidade, chave}: FormDataProps){
         console.log('chave', chave);
         console.log('produtoProps', produtoProps);
+        const payload = {
+            apontamentoId: point.id,
+            ...produtoProps,
+            quantidade,
+            codigoChave: chave,
+        };
+
         try{
             setLoading(true);
-            const response = await api.post(`/inventario/${point.id}}/item`, {
-                apontamentoId: point.id,
-                ...produtoProps,
-                quantidade,
-                codigoChave: chave
-            })
+            const connection = await NetInfo.refresh();
+
+            if (connection.isConnected !== true || connection.isInternetReachable !== true) {
+                await enqueueRequest({
+                    userId: user.id,
+                    title: `Item do apontamento ${point.id}`,
+                    method: 'post',
+                    url: `/inventario/${point.id}/item`,
+                    data: payload,
+                });
+                resetForm();
+                setLoading(false);
+
+                return toast.show({
+                    placement: 'top',
+                    duration: 1500,
+                    render: ({ id }) => (
+                        <ToastMessage
+                            id={id}
+                            title="Salvo no aparelho"
+                            description="O item será enviado quando a internet voltar."
+                            action="success"
+                            onClose={() => navigation.navigate('synchronization')}
+                        />
+                    ),
+                    onCloseComplete() {
+                        navigation.navigate('synchronization');
+                    },
+                });
+            }
+
+            await api.post(`/inventario/${point.id}/item`, payload, {
+                headers: { Authorization: `Bearer ${user.accessToken}` },
+            });
             setLoading(false);
             resetForm();
             return toast.show({
@@ -198,9 +237,9 @@ export function CreatePointIten(){
                 },
             })
         } catch(e){
-            console.log(e.response?.data?.errors);
             setLoading(false);
             if(axios.isAxiosError(e)){
+                console.log(e.response?.data?.errors);
                 return toast.show({
                     placement: "top",
                     duration: 1000,
@@ -212,8 +251,8 @@ export function CreatePointIten(){
         } 
     }
 
-    function handleProductSelect(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function handleProductSelect(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         const produtoFiltered = dataProdutos.filter(function (el: any) {
             return el.id == item.id;
         });
@@ -232,8 +271,8 @@ export function CreatePointIten(){
         }
     }
 
-    function setChaveField(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function setChaveField(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         const produtoFiltered = dataProdutos.filter(function (el: any) {
             return el.id == item.id;
         });
@@ -449,7 +488,7 @@ export function CreatePointIten(){
                             render={({ field: { onChange, value }}) => (
                                 <>
                                     <Text mb="$3" fontWeight="bold" color="white" textAlign='left'>Digite aqui o código chave se existir:</Text>
-                                    <Input placeholder="Chave" value={value} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.chave?.message}/>
+                                    <Input placeholder="Chave" value={value ?? ''} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.chave?.message}/>
                                 </>
                             )}
                         />

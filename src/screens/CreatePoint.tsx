@@ -17,6 +17,12 @@ import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown';
 import { Dimensions } from 'react-native';
 import moment from "moment";
 import 'moment/locale/pt-br';
+import NetInfo from '@react-native-community/netinfo';
+import { enqueueRequest } from '@storage/storageSyncQueue';
+
+type AutocompleteItem = { id: string; title: string };
+type Machine = { id: string; matricula: string; modelo: string };
+type Deposit = { id: string; codigo: string; descricao: string };
 
 type FormDataProps = {
     tipoApontamento: string;
@@ -67,9 +73,9 @@ export function CreatePoint(){
     const tipoSelecionado = watch("tipoApontamento");
     const [load, setLoad] = useState<boolean>(false);
     const [loading, setLoading] = useState(false);
-    const [dataMatriculas, setDataMatriculas] = useState([]);
-    const [dataComplete, setDataComplete] = useState([]);
-    const [dataDepositos, setDataDepositos] = useState([]);
+    const [dataMatriculas, setDataMatriculas] = useState<Machine[]>([]);
+    const [dataComplete, setDataComplete] = useState<AutocompleteItem[]>([]);
+    const [dataDepositos, setDataDepositos] = useState<Deposit[]>([]);
     const [dropdownKey, setDropdownKey] = useState(0);
     const [maquinaProps, setMaquinaProps] = useState({
         maquinaId: '',
@@ -78,7 +84,7 @@ export function CreatePoint(){
     });
     const [depositoProps, setDepositoProps] = useState({
         depositoId: '',
-        codigo: '',
+        codigoDeposito: '',
         nomeDeposito: '' 
     });
 
@@ -98,7 +104,7 @@ export function CreatePoint(){
 
         setDepositoProps({
             depositoId: '',
-            codigo: '',
+            codigoDeposito: '',
             nomeDeposito: '' 
         });
 
@@ -122,7 +128,7 @@ export function CreatePoint(){
 
     async function getMatriculaMaquina(text: string){
         try{
-            let matriculas_lista = [];
+            let matriculas_lista: AutocompleteItem[] = [];
             if(text.length >= 3){
                 setLoading(true);
                 api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
@@ -151,7 +157,7 @@ export function CreatePoint(){
 
     async function getMatriculaDeposito(text: string){
         try{
-            let deposito_lista = [];
+            let deposito_lista: AutocompleteItem[] = [];
             if(text.length >= 3){
                 console.log('Dados: ', text);
                 setLoading(true);
@@ -180,8 +186,8 @@ export function CreatePoint(){
         } 
     }
 
-    function handleMatriculaSelect(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function handleMatriculaSelect(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         if(tipoSelecionado == "1"){
             const matriculaFiltered = dataMatriculas.filter(function (el: any) {
                 return el.id == item.id;
@@ -211,18 +217,53 @@ export function CreatePoint(){
     }
 
     async function handlePoint({ tipoApontamento, codigo }: FormDataProps){
+        const payload = {
+            dataApontamento: dataAtual,
+            dataRegistro: dataAtual,
+            tipoApontamento,
+            ...maquinaProps,
+            ...depositoProps,
+            codigo,
+            latitude: 0,
+            longitude: 0,
+        };
+
         try{
             setLoad(true);
-            const response = await api.post('/inventario', {
-                dataApontamento:dataAtual,
-                dataRegistro:dataAtual,
-                tipoApontamento,
-                ...maquinaProps,
-                ...depositoProps,
-                codigo,
-                latitude: 0,
-                longitude: 0
-            })
+            const connection = await NetInfo.refresh();
+
+            if (connection.isConnected !== true || connection.isInternetReachable !== true) {
+                await enqueueRequest({
+                    userId: user.id,
+                    title: `Apontamento ${tipoApontamento}`,
+                    method: 'post',
+                    url: '/inventario',
+                    data: payload,
+                });
+                resetForm();
+                setLoad(false);
+
+                return toast.show({
+                    placement: 'top',
+                    duration: 1500,
+                    render: ({ id }) => (
+                        <ToastMessage
+                            id={id}
+                            title="Salvo no aparelho"
+                            description="O apontamento será enviado quando a internet voltar."
+                            action="success"
+                            onClose={() => navigation.navigate('synchronization')}
+                        />
+                    ),
+                    onCloseComplete() {
+                        navigation.navigate('synchronization');
+                    },
+                });
+            }
+
+            const response = await api.post('/inventario', payload, {
+                headers: { Authorization: `Bearer ${user.accessToken}` },
+            });
             setLoad(false);
             console.log('Dados: ', response.data);
             resetForm();
@@ -238,10 +279,9 @@ export function CreatePoint(){
             })
         } catch(e){
             console.log(e)
-            console.log(e.response);
-            console.log(e.response?.data?.errors);
             setLoad(false);
             if(axios.isAxiosError(e)){
+                console.log(e.response?.data?.errors);
                 return toast.show({
                     placement: "top",
                     duration: 1000,
@@ -266,7 +306,7 @@ export function CreatePoint(){
     return (
         <VStack flex={1}>
             <HomeHeader />
-            <VStack pt="$100" px="$8" flex={1}>
+            <VStack pt="$10" px="$8" flex={1}>
                 <HStack justifyContent="space-between" mb="$5" alignItems="center">
                     <Heading color="white" fontSize="$md" fontFamily="$heading">Adicionar Novo Apontamento</Heading>
                 </HStack>
@@ -365,7 +405,7 @@ export function CreatePoint(){
                                 control={control} 
                                 name="codigo"
                                 render={({ field: { onChange, value }}) => (
-                                    <Input placeholder="Código:" value={value} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.codigo?.message}/>
+                                    <Input placeholder="Código:" value={value ?? ''} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.codigo?.message}/>
                                 )}
                             />
                         }

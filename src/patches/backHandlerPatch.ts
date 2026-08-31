@@ -6,7 +6,7 @@ const originalAdd = BackHandler.addEventListener.bind(BackHandler);
 const subscriptions = new Map<Handler, any[]>();
 
 (BackHandler as any).addEventListener = (
-  eventName: string,
+  eventName: 'hardwareBackPress',
   handler: Handler
 ) => {
   const sub = originalAdd(eventName, handler);

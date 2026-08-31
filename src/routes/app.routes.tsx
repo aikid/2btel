@@ -12,21 +12,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import HomeSvg from '@assets/home.svg';
 import ProfileSvg from "@assets/profile.svg";
 import HistorySvg from "@assets/history.svg"
-import { Settings } from 'lucide-react-native';
+import { CloudUpload, Settings } from 'lucide-react-native';
 import { Audit } from '@screens/Audit';
+import { Synchronization } from '@screens/Synchronization';
+import type { PointsDTO } from '@dtos/PointsDTO';
 
 
 
-type AppRoutes = {
+export type AppRoutes = {
     home: undefined;
     profile: undefined;
     points: undefined;
     pointsItens: { pointID: number };
     createPoint: undefined;
-    createPointIten: undefined;
+    createPointIten: { point: PointsDTO };
     scanPoint: undefined;
     automation: undefined;
     audit: undefined;
+    synchronization: undefined;
 }
 
 export type AppNavigatorRoutesProps = BottomTabNavigationProp<AppRoutes>;
@@ -61,6 +64,7 @@ export function AppRoutes(){
             <Screen name="createPointIten" component={CreatePointIten} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="scanPoint" component={ScanPoint} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none' }}}/>
             <Screen name="automation" component={Automation} options={{ tabBarIcon: ({ color }) => <Settings color={color} size={iconSize} />}}/>
+            <Screen name="synchronization" component={Synchronization} options={{ tabBarIcon: ({ color }) => <CloudUpload color={color} size={iconSize} />}}/>
             <Screen name="audit" component={Audit} options={{ tabBarButton: () => null, tabBarItemStyle: { display: 'none'}}} />
         </Navigator>
     )
