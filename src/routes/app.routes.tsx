@@ -17,13 +17,13 @@ import { Audit } from '@screens/Audit';
 
 
 
-type AppRoutes = {
+export type AppRoutes = {
     home: undefined;
     profile: undefined;
     points: undefined;
-    pointsItens: { pointID: number };
+    pointsItens: { pointID: number | string };
     createPoint: undefined;
-    createPointIten: undefined;
+    createPointIten: { point: import('@dtos/PointsDTO').PointsDTO };
     scanPoint: undefined;
     automation: undefined;
     audit: undefined;

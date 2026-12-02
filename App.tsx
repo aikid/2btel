@@ -7,6 +7,7 @@ import { Loading } from "@components/Loading";
 import { Routes } from "@routes/index";
 import { AuthContextProvider } from "@contexts/AuthContext";
 import { AutocompleteDropdownContextProvider } from 'react-native-autocomplete-dropdown'
+import { SyncContextProvider } from '@contexts/SyncContext';
 
 export default function App (){
     const [fontsLoaded] = useFonts({ Roboto_400Regular, Roboto_700Bold })
@@ -15,9 +16,11 @@ export default function App (){
         <GluestackUIProvider config={config}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent/>
             <AuthContextProvider>
-                <AutocompleteDropdownContextProvider>
-                    {fontsLoaded ? <Routes /> : <Loading />}
-                </AutocompleteDropdownContextProvider>
+                <SyncContextProvider>
+                    <AutocompleteDropdownContextProvider>
+                        {fontsLoaded ? <Routes /> : <Loading />}
+                    </AutocompleteDropdownContextProvider>
+                </SyncContextProvider>
             </AuthContextProvider>
         </GluestackUIProvider>
     );

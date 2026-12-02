@@ -54,7 +54,8 @@
         {
           "cameraPermission": "The app needs access to your camera to scan barcodes."
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

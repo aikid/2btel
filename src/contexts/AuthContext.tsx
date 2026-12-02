@@ -3,6 +3,9 @@ import { storageUserSave, storageUserGet, storageUserRemove } from '@storage/sto
 import { jwtDecode, JwtPayload } from "jwt-decode";
 import { UserDTO } from "@dtos/UserDTO";
 import api from "@services/api";
+import { Alert } from 'react-native';
+import { getPendingCount } from '@offline/offlineRepository';
+import { getOfflineOwnerId } from '@offline/identity';
 
 export type AuthContextDataProps = {
     user: UserDTO;
@@ -34,9 +37,7 @@ export function AuthContextProvider({ children }: AuthContextProviderProps){
 
     async function signIn(userName: string, password: string){
         try{
-            console.log('oi');
             const { data } = await api.post('/auth/entrar', {userName, password});
-            console.log(data);
             if(data && data?.accessToken){
                 const { Dominio, EntidadeId, Id, Nome, email, role } = jwtDecode<MyJwtPayload>(data?.accessToken);
                 setUser({accessToken: data.accessToken,refreshToken: data.refreshToken,expiresIn: data.expiresIn,id: Id,name: Nome,email: email,userName: userName,dominio: Dominio,entidadeId: EntidadeId,filialId: 0,role: role, hasSetGroup: false});
@@ -51,6 +52,15 @@ export function AuthContextProvider({ children }: AuthContextProviderProps){
     async function signOut(){
         try{
             setIsLoadingStorageData(true);
+            if (user.id) {
+                const pending = await getPendingCount(getOfflineOwnerId(user));
+                if (pending > 0) {
+                    Alert.alert(
+                        'Registros pendentes',
+                        `${pending} operação(ões) permanecerão salvas neste dispositivo e serão retomadas quando este usuário entrar novamente.`
+                    );
+                }
+            }
             setUser({} as UserDTO);
             await storageUserRemove();
         } catch (error) {

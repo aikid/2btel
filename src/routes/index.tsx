@@ -6,6 +6,7 @@ import { useAuth } from "@hooks/useAuth";
 import { AuthRoutes } from "./auth.routes";
 import { AppRoutes } from "./app.routes";
 import { Loading } from "@components/Loading";
+import { SyncBanner } from "@components/SyncBanner";
 
 export function Routes(){
     const { user, isLoadingStorageData } = useAuth();
@@ -19,6 +20,7 @@ export function Routes(){
     return (
         <Box flex={1} bg="$success100">
             <SafeAreaProvider>
+                {user.id ? <SyncBanner /> : null}
                 <NavigationContainer theme={theme}>
                     {user.id ? <AppRoutes /> : <AuthRoutes />}
                 </NavigationContainer>

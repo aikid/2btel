@@ -9,7 +9,7 @@ const subscriptions = new Map<Handler, any[]>();
   eventName: string,
   handler: Handler
 ) => {
-  const sub = originalAdd(eventName, handler);
+  const sub = originalAdd(eventName as 'hardwareBackPress', handler);
   const arr = subscriptions.get(handler) ?? [];
   arr.push(sub);
   subscriptions.set(handler, arr);

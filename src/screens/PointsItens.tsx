@@ -12,13 +12,16 @@ import { useAuth } from '@hooks/useAuth';
 import { PointCard } from '@components/PointCard';
 import { Button } from '@components/Button';
 import { Loading } from '@components/Loading';
+import { cacheRemotePointDetail, deleteUnsyncedItem, getLocalPoint, listLocalItems, removeCachedItem } from '@offline/offlineRepository';
+import { getOfflineOwnerId } from '@offline/identity';
 
 type RouteParamsProps = {
-    pointID: number
+    pointID: number | string
 }
 
 export function PointsItens(){
     const { user } = useAuth();
+    const offlineUserId = getOfflineOwnerId(user);
     const route = useRoute();
     const toast = useToast();
     const navigation = useNavigation<AppNavigatorRoutesProps>();
@@ -39,11 +42,22 @@ export function PointsItens(){
     async function getPointItens(){
         try {
             setIsLoading(true);
-            const response = await api.get(`/inventario/${pointID}`, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
-            if(response.data && response.data.items){
-                console.log(response.data.items);
-                setPoint(response.data);
-                setPointsItem(response.data.items);
+            let localPoint = await getLocalPoint(offlineUserId, pointID);
+            const remoteId = localPoint?.serverId ?? (typeof pointID === 'number' ? pointID : null);
+            if (remoteId) {
+                try {
+                    const response = await api.get(`/inventario/${remoteId}`, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
+                    if(response.data){
+                        await cacheRemotePointDetail(offlineUserId, response.data);
+                        localPoint = await getLocalPoint(offlineUserId, remoteId);
+                    }
+                } catch {
+                    console.info('[offline] Usando detalhes locais do apontamento', { pointID });
+                }
+            }
+            if (localPoint) {
+                setPoint(localPoint);
+                setPointsItem(await listLocalItems(offlineUserId, localPoint.localId));
             }
         } catch(e){
             console.log('Erro: ', e)
@@ -60,7 +74,7 @@ export function PointsItens(){
         }
     }
 
-    async function confirmDelete(id: any){
+        async function confirmDelete(item: PointsItensDTO){
             Alert.alert(
             'Aviso!',
             'Você deseja deletar esse apontamento?',
@@ -70,22 +84,26 @@ export function PointsItens(){
                 onPress: () => console.log('Cancel Pressed'),
                 style: 'cancel',
                 },
-                {text: 'OK', onPress: () => handleDelete(id)},
+                {text: 'OK', onPress: () => handleDelete(item)},
             ],
             {cancelable: false},
             );
         }
     
-        async function handleDelete(id: number) {
+        async function handleDelete(item: PointsItensDTO) {
             try {
-                console.log('Deletando item do inventario id: ', id);
-                
-                await api.delete(`/inventario-item/${id}`, {
-                    headers: { Authorization: `Bearer ${user.accessToken}` }
-                });
+                if (!item.serverId && item.localId) {
+                    await deleteUnsyncedItem(offlineUserId, item.localId);
+                } else {
+                    const remoteId = item.serverId ?? item.id;
+                    await api.delete(`/inventario-item/${remoteId}`, {
+                        headers: { Authorization: `Bearer ${user.accessToken}` }
+                    });
+                    if (item.localId) await removeCachedItem(offlineUserId, item.localId);
+                }
     
                 setPointsItem(prev =>
-                    prev.filter(point => point.id !== id)
+                    prev.filter(current => current.localId !== item.localId)
                 );
     
                 toast.show({
@@ -155,7 +173,7 @@ export function PointsItens(){
                             data={pointsItem} 
                             keyExtractor={ item => item?.id.toString()}
                             renderItem={({ item }) => (
-                                <PointCard data={item} onPress={() => {}} onDelete={() => confirmDelete(item.id)}/>
+                                <PointCard data={item} onPress={() => {}} onDelete={() => confirmDelete(item)}/>
                             )}
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={{ paddingBottom: 20}}
@@ -170,7 +188,7 @@ export function PointsItens(){
                 </VStack>
             }
             <VStack px="$8" pt="$4" pb="$4">
-                <Button title="Adicionar Itens ao Apontamento" variant="solid" onPress={() => handleOpenCreatePointIten(point)} />
+                <Button title="Adicionar Itens ao Apontamento" variant="solid" onPress={() => point && handleOpenCreatePointIten(point)} disabled={!point} />
             </VStack>
         </VStack>
     )

@@ -2,7 +2,7 @@ export type PointsItensDTO = {
     apontamentoId: number,
     codigoChave: string,
     codigoProduto: string,
-    id: number,
+    id: number | string,
     nFe: string,
     nomeProduto: string,
     numeroSelecao: number,
@@ -11,7 +11,10 @@ export type PointsItensDTO = {
     serial: string,
     tipoApontamento: number,
     modeloMaquina: string,
-    nomeDeposito: string
+    nomeDeposito: string,
+    localId?: string,
+    serverId?: number | null,
+    syncStatus?: string
 }
 
 export type PointsDTO = {
@@ -20,7 +23,7 @@ export type PointsDTO = {
     dataApontamento?: string,
     dataRegistro?: string,
     depositoId: number,
-    id: number,
+    id: number | string,
     items: PointsItensDTO[],
     latitude: string,
     loginRegistro: string,
@@ -31,5 +34,8 @@ export type PointsDTO = {
     nomeDeposito: string,
     quantidade: number,
     tipoApontamento: string,
-    total: number
+    total: number,
+    localId?: string,
+    serverId?: number | null,
+    syncStatus?: string
 }

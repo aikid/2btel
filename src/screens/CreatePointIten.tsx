@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Dimensions, StyleSheet, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions, BarcodeScanningResult} from 'expo-camera';
@@ -20,6 +20,9 @@ import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown';
 
 import { PointsDTO } from '@dtos/PointsDTO';
 import { ScanLine } from 'lucide-react-native';
+import { createLocalItem } from '@offline/offlineRepository';
+import { cacheReferences, searchCachedReferences } from '@offline/referenceRepository';
+import { getOfflineOwnerId } from '@offline/identity';
 
 type RouteParamsProps = {
     point: PointsDTO
@@ -28,8 +31,8 @@ type RouteParamsProps = {
 type FormDataProps = {
     codigo: string;
     quantidade: string;
-    chave?: string | null;
-    codigoProduto?: string;
+    chave?: string;
+    codigoProduto?: string | null;
 };
 
 const defaultPoint = [
@@ -54,6 +57,7 @@ const pointUpSchema = yup.object({
 
 export function CreatePointIten(){
     const { user } = useAuth();
+    const offlineUserId = getOfflineOwnerId(user);
     const route = useRoute();
     const { point } = route.params as RouteParamsProps;
     const navigation = useNavigation<AppNavigatorRoutesProps>();
@@ -62,8 +66,8 @@ export function CreatePointIten(){
             resolver: yupResolver(pointUpSchema)
     });
     const [loading, setLoading] = useState(false);
-    const [dataProduto, setDataProduto] = useState([]);
-    const [dataProdutos, setDataProdutos] = useState([]);
+    const [dataProduto, setDataProduto] = useState<any[]>([]);
+    const [dataProdutos, setDataProdutos] = useState<any[]>([]);
     const [produtoProps, setProdutoPros] = useState({
           produtoId: '',
           codigoProduto: '',
@@ -74,9 +78,11 @@ export function CreatePointIten(){
     const [cameraVisible, setCameraVisible] = useState(false);
     const [isScanning, setIsScanning] = useState(false);
     const [permission, requestPermission] = useCameraPermissions();
-    const [dataEan, setDataEan] = useState({});
+    const [dataEan, setDataEan] = useState<{ id?: string; title?: string }>({});
     const [eanEnabled, setEanEnabled] = useState(false);
     const [isExpired, setIsExpired] = useState(false);
+    const offlineReferenceWarningShown = useRef(false);
+    const savingRef = useRef(false);
     function handleBackToPointList(){
         navigation.navigate("pointsItens", {pointID: point.id})
     }
@@ -109,13 +115,24 @@ export function CreatePointIten(){
         if(text.length >= 3){
             setLoading(true);
             api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
-            const response = await api.get('/produto?search='+text.toUpperCase());
-            setDataProdutos(response.data.list);
-            for (let i = 0; i < response.data.list.length; i++ ){
-                if(response.data.list[i].descricaoSubCategoria !== "FAMILIA"){
+            let records: any[];
+            try {
+                const response = await api.get('/produto?search='+text.toUpperCase());
+                records = response.data.list ?? [];
+                await cacheReferences(offlineUserId, 'PRODUCT', records);
+            } catch {
+                records = await searchCachedReferences(offlineUserId, 'PRODUCT', text);
+                if (!records.length && !offlineReferenceWarningShown.current) {
+                    offlineReferenceWarningShown.current = true;
+                    toast.show({ placement: 'top', render: ({ id }) => <ToastMessage id={id} title="Dados offline indisponíveis" description="Conecte-se uma vez para carregar produtos neste dispositivo." action="error" onClose={() => toast.close(id)} /> });
+                }
+            }
+            setDataProdutos(records);
+            for (let i = 0; i < records.length; i++ ){
+                if(records[i].descricaoSubCategoria !== "FAMILIA"){
                     matriculas_lista.push({
-                        id: response.data.list[i].id, 
-                        title: response.data.list[i].codigo+" - "+response.data.list[i].descricao,
+                        id: records[i].id,
+                        title: records[i].codigo+" - "+records[i].descricao,
                     });
                 }
             }
@@ -130,9 +147,20 @@ export function CreatePointIten(){
             if(text.length >= 3){
                 setLoading(true);
                 api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
-                const response = await api.get('/produto?search='+text.toUpperCase());
+                let records: any[];
+                try {
+                    const response = await api.get('/produto?search='+text.toUpperCase());
+                    records = response.data.list ?? [];
+                    await cacheReferences(offlineUserId, 'PRODUCT', records);
+                } catch {
+                    records = await searchCachedReferences(offlineUserId, 'PRODUCT', text);
+                    if (!records.length && !offlineReferenceWarningShown.current) {
+                        offlineReferenceWarningShown.current = true;
+                        toast.show({ placement: 'top', render: ({ id }) => <ToastMessage id={id} title="Dados offline indisponíveis" description="Conecte-se uma vez para carregar produtos neste dispositivo." action="error" onClose={() => toast.close(id)} /> });
+                    }
+                }
 
-                if(response.data.list.length == 0){
+                if(records.length == 0){
                     setLoading(false);
                     return toast.show({ 
                         placement: "top",
@@ -143,24 +171,28 @@ export function CreatePointIten(){
                     })
                 }
 
-                for (let i = 0; i < response.data.list.length; i++ ){
+                setDataProdutos(records);
+                for (let i = 0; i < records.length; i++ ){
                     setDataEan({
-                        id: response.data.list[i].id, 
-                        title: response.data.list[i].codigo+" - "+response.data.list[i].descricao,
+                        id: records[i].id,
+                        title: records[i].codigo+" - "+records[i].descricao,
                     });
                     setProdutoPros({
-                        produtoId: response.data.list[i].id,
-                        codigoProduto: response.data.list[i].codigo,
-                        NomeProduto: response.data.list[i].codigo+" - "+response.data.list[i].descricao,
+                        produtoId: records[i].id,
+                        codigoProduto: records[i].codigo,
+                        NomeProduto: records[i].codigo+" - "+records[i].descricao,
                     });
+                    setValue('codigoProduto', records[i].codigo, { shouldValidate: true });
                 }
                 setEanEnabled(true);
                 setLoading(false);
             }
         } catch(e){
             console.log('Erro: ',e);
-            console.log('Erro: ',e.response?.data);
-            console.log('Erro: ',e.response?.data?.errors);
+            if (axios.isAxiosError(e)) {
+                console.log('Erro: ',e.response?.data);
+                console.log('Erro: ',e.response?.data?.errors);
+            }
             setLoading(false);
             if(axios.isAxiosError(e)){
                 return toast.show({
@@ -175,12 +207,14 @@ export function CreatePointIten(){
     }
 
     async function handlePointIten({ quantidade, chave}: FormDataProps){
+        if (savingRef.current) return;
+        savingRef.current = true;
         console.log('chave', chave);
         console.log('produtoProps', produtoProps);
         try{
             setLoading(true);
-            const response = await api.post(`/inventario/${point.id}}/item`, {
-                apontamentoId: point.id,
+            await createLocalItem(offlineUserId, point, {
+                apontamentoId: point.serverId ?? (typeof point.id === 'number' ? point.id : 0),
                 ...produtoProps,
                 quantidade,
                 codigoChave: chave
@@ -191,14 +225,14 @@ export function CreatePointIten(){
                 placement: "top",
                 duration: 1000,
                 render: ({ id }) => (
-                    <ToastMessage id={id} title="Sucesso" description="Apontamento criado com sucesso!" action="success" onClose={()=>navigation.navigate("pointsItens", {pointID: point.id})} />
+                    <ToastMessage id={id} title="Item salvo no dispositivo" description="A sincronização será realizada quando houver conexão." action="success" onClose={()=>navigation.navigate("pointsItens", {pointID: point.localId ?? point.id})} />
                 ),
                 onCloseComplete() {
-                    navigation.navigate("pointsItens", {pointID: point.id})
+                    navigation.navigate("pointsItens", {pointID: point.localId ?? point.id})
                 },
             })
         } catch(e){
-            console.log(e.response?.data?.errors);
+            console.log(e);
             setLoading(false);
             if(axios.isAxiosError(e)){
                 return toast.show({
@@ -209,11 +243,13 @@ export function CreatePointIten(){
                     )
                 })
             }
+        } finally {
+            savingRef.current = false;
         } 
     }
 
-    function handleProductSelect(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function handleProductSelect(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         const produtoFiltered = dataProdutos.filter(function (el: any) {
             return el.id == item.id;
         });
@@ -232,8 +268,8 @@ export function CreatePointIten(){
         }
     }
 
-    function setChaveField(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function setChaveField(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         const produtoFiltered = dataProdutos.filter(function (el: any) {
             return el.id == item.id;
         });

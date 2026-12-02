@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import axios from 'axios';
 import { ScrollView, TouchableOpacity } from 'react-native';
-import { user, useAuth } from "@hooks/useAuth";
+import { useAuth } from "@hooks/useAuth";
 import { useForm, Controller } from 'react-hook-form';
 import { Center, VStack, Text, Heading, useToast } from '@gluestack-ui/themed';
 import * as ImagePicker from 'expo-image-picker';

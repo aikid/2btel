@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import api from '@services/api';
 import * as yup from 'yup';
@@ -17,6 +17,9 @@ import { AutocompleteDropdown } from 'react-native-autocomplete-dropdown';
 import { Dimensions } from 'react-native';
 import moment from "moment";
 import 'moment/locale/pt-br';
+import { createLocalPoint } from '@offline/offlineRepository';
+import { cacheReferences, searchCachedReferences } from '@offline/referenceRepository';
+import { getOfflineOwnerId } from '@offline/identity';
 
 type FormDataProps = {
     tipoApontamento: string;
@@ -54,6 +57,7 @@ function getCurrentDateFormatted() {
 
 export function CreatePoint(){
     const { user } = useAuth();
+    const offlineUserId = getOfflineOwnerId(user);
     const dataAgora =  moment().format('DD/M/YYYY HH:mm');
     const dataAtual =  moment().format('YYYY-MM-DDTHH:mm:ss');
     const navigation = useNavigation<AppNavigatorRoutesProps>();
@@ -67,10 +71,12 @@ export function CreatePoint(){
     const tipoSelecionado = watch("tipoApontamento");
     const [load, setLoad] = useState<boolean>(false);
     const [loading, setLoading] = useState(false);
-    const [dataMatriculas, setDataMatriculas] = useState([]);
-    const [dataComplete, setDataComplete] = useState([]);
-    const [dataDepositos, setDataDepositos] = useState([]);
+    const [dataMatriculas, setDataMatriculas] = useState<any[]>([]);
+    const [dataComplete, setDataComplete] = useState<any[]>([]);
+    const [dataDepositos, setDataDepositos] = useState<any[]>([]);
     const [dropdownKey, setDropdownKey] = useState(0);
+    const offlineReferenceWarningShown = useRef(false);
+    const savingRef = useRef(false);
     const [maquinaProps, setMaquinaProps] = useState({
         maquinaId: '',
         matricula: '',
@@ -78,7 +84,7 @@ export function CreatePoint(){
     });
     const [depositoProps, setDepositoProps] = useState({
         depositoId: '',
-        codigo: '',
+        codigoDeposito: '',
         nomeDeposito: '' 
     });
 
@@ -98,7 +104,7 @@ export function CreatePoint(){
 
         setDepositoProps({
             depositoId: '',
-            codigo: '',
+            codigoDeposito: '',
             nomeDeposito: '' 
         });
 
@@ -126,10 +132,21 @@ export function CreatePoint(){
             if(text.length >= 3){
                 setLoading(true);
                 api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
-                const response = await api.get(`/maquina?search=${text.toUpperCase()}`);
-                setDataMatriculas(response.data.list);
-                for (let i = 0; i < response.data.list.length; i++ ){
-                    matriculas_lista.push({id: response.data.list[i].id, title: response.data.list[i].matricula +" - "+response.data.list[i].modelo});
+                let records: any[];
+                try {
+                    const response = await api.get(`/maquina?search=${text.toUpperCase()}`);
+                    records = response.data.list ?? [];
+                    await cacheReferences(offlineUserId, 'MACHINE', records);
+                } catch {
+                    records = await searchCachedReferences(offlineUserId, 'MACHINE', text);
+                    if (!records.length && !offlineReferenceWarningShown.current) {
+                        offlineReferenceWarningShown.current = true;
+                        toast.show({ placement: 'top', render: ({ id }) => <ToastMessage id={id} title="Dados offline indisponíveis" description="Conecte-se uma vez para carregar máquinas neste dispositivo." action="error" onClose={() => toast.close(id)} /> });
+                    }
+                }
+                setDataMatriculas(records);
+                for (let i = 0; i < records.length; i++ ){
+                    matriculas_lista.push({id: records[i].id, title: records[i].matricula +" - "+records[i].modelo});
                 }
                 setDataComplete(matriculas_lista);
                 setLoading(false);
@@ -156,11 +173,21 @@ export function CreatePoint(){
                 console.log('Dados: ', text);
                 setLoading(true);
                 api.defaults.headers.Authorization = `Bearer ${user.accessToken}`;
-                const response = await api.get(`/deposito?search=${text.toUpperCase()}`);
-                console.log('Dados: ', response.data);
-                setDataDepositos(response.data.list);
-                for (let i = 0; i < response.data.list.length; i++ ){
-                     deposito_lista.push({id: response.data.list[i].id, title: response.data.list[i].codigo +" - " + response.data.list[i].descricao});
+                let records: any[];
+                try {
+                    const response = await api.get(`/deposito?search=${text.toUpperCase()}`);
+                    records = response.data.list ?? [];
+                    await cacheReferences(offlineUserId, 'DEPOSIT', records);
+                } catch {
+                    records = await searchCachedReferences(offlineUserId, 'DEPOSIT', text);
+                    if (!records.length && !offlineReferenceWarningShown.current) {
+                        offlineReferenceWarningShown.current = true;
+                        toast.show({ placement: 'top', render: ({ id }) => <ToastMessage id={id} title="Dados offline indisponíveis" description="Conecte-se uma vez para carregar depósitos neste dispositivo." action="error" onClose={() => toast.close(id)} /> });
+                    }
+                }
+                setDataDepositos(records);
+                for (let i = 0; i < records.length; i++ ){
+                     deposito_lista.push({id: records[i].id, title: records[i].codigo +" - " + records[i].descricao});
                 }
                 setDataComplete(deposito_lista);
                 setLoading(false);
@@ -180,8 +207,8 @@ export function CreatePoint(){
         } 
     }
 
-    function handleMatriculaSelect(item: { id: string; title: string } | null, onChange: (value: string) => void) {
-        if(!item) return;
+    function handleMatriculaSelect(item: { id: string; title?: string | null } | null, onChange: (value: string) => void) {
+        if(!item || !item.title) return;
         if(tipoSelecionado == "1"){
             const matriculaFiltered = dataMatriculas.filter(function (el: any) {
                 return el.id == item.id;
@@ -211,9 +238,11 @@ export function CreatePoint(){
     }
 
     async function handlePoint({ tipoApontamento, codigo }: FormDataProps){
+        if (savingRef.current) return;
+        savingRef.current = true;
         try{
             setLoad(true);
-            const response = await api.post('/inventario', {
+            const point = await createLocalPoint(offlineUserId, {
                 dataApontamento:dataAtual,
                 dataRegistro:dataAtual,
                 tipoApontamento,
@@ -224,22 +253,19 @@ export function CreatePoint(){
                 longitude: 0
             })
             setLoad(false);
-            console.log('Dados: ', response.data);
             resetForm();
             return toast.show({
                 placement: "top",
                 duration: 1000,
                 render: ({ id }) => (
-                    <ToastMessage id={id} title="Sucesso" description="Apontamento criado com sucesso!" action="success" onClose={()=>navigation.navigate("pointsItens",{ pointID: response.data.id })} />
+                    <ToastMessage id={id} title="Salvo no dispositivo" description="O apontamento será sincronizado quando houver conexão." action="success" onClose={()=>navigation.navigate("pointsItens",{ pointID: point.localId })} />
                 ),
                 onCloseComplete() {
-                    navigation.navigate("pointsItens",{ pointID: response.data.id })
+                    navigation.navigate("pointsItens",{ pointID: point.localId })
                 },
             })
         } catch(e){
             console.log(e)
-            console.log(e.response);
-            console.log(e.response?.data?.errors);
             setLoad(false);
             if(axios.isAxiosError(e)){
                 return toast.show({
@@ -250,6 +276,8 @@ export function CreatePoint(){
                     )
                 })
             }
+        } finally {
+            savingRef.current = false;
         } 
     }
 
@@ -266,7 +294,7 @@ export function CreatePoint(){
     return (
         <VStack flex={1}>
             <HomeHeader />
-            <VStack pt="$100" px="$8" flex={1}>
+            <VStack pt="$10" px="$8" flex={1}>
                 <HStack justifyContent="space-between" mb="$5" alignItems="center">
                     <Heading color="white" fontSize="$md" fontFamily="$heading">Adicionar Novo Apontamento</Heading>
                 </HStack>
@@ -365,12 +393,12 @@ export function CreatePoint(){
                                 control={control} 
                                 name="codigo"
                                 render={({ field: { onChange, value }}) => (
-                                    <Input placeholder="Código:" value={value} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.codigo?.message}/>
+                                    <Input placeholder="Código:" value={value ?? ''} autoCapitalize="none" onChangeText={onChange} errorMessage={errors.codigo?.message}/>
                                 )}
                             />
                         }
 
-                        <Button title="Criar Apontamento" mb="$3" variant="solid" onPress={handleSubmit(handlePoint)} />
+                        <Button title={load ? "Salvando..." : "Criar Apontamento"} mb="$3" variant="solid" onPress={handleSubmit(handlePoint)} disabled={load} />
                         <Button title="Voltar" variant="solid" onPress={() => handleBackToPointList()} />
                     </Center>
             </VStack>

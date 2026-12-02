@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Alert } from 'react-native';
 import { useNavigation, useFocusEffect, useRoute, RouteProp } from '@react-navigation/native';
 import { VStack, Text, HStack, Heading, useToast } from '@gluestack-ui/themed';
@@ -15,6 +15,8 @@ import { Modal } from '@components/Modal';
 import { PointsDTO } from '@dtos/PointsDTO';
 import { Loading } from '@components/Loading';
 import { Button } from '@components/Button';
+import { cacheRemotePoints, deleteUnsyncedPoint, listLocalPoints, removeCachedPoint } from '@offline/offlineRepository';
+import { getOfflineOwnerId } from '@offline/identity';
 
 type UserGroup = {
     acessaGrupo: boolean,
@@ -32,6 +34,7 @@ type UserGroup = {
 export function Points(){
     const toast = useToast();
     const { user, updateProfileAndPermissions } = useAuth();
+    const offlineUserId = getOfflineOwnerId(user);
     const navigation = useNavigation<AppNavigatorRoutesProps>();
     const dataInicial = "2025-01-01T00:00:01";
     const dataFinal = new Date().toISOString().split('.')[0];
@@ -48,8 +51,28 @@ export function Points(){
     const [selectedGroupValue, setSelectedGroupValue] = useState<string | null>(null);
     const [selectedSubGroupValue, setSelectedSubGroupValue] = useState<string | null>(null);
     const route = useRoute<RouteProp<any>>();
+    const loadRequestRef = useRef(0);
 
-    function handleOpenExcerciseDetails(pointID: number){
+    function mergeRemoteAndLocal(remotePoints: PointsDTO[], localPoints: PointsDTO[]) {
+        const localByServerId = new Map(
+            localPoints
+                .filter(point => point.serverId != null)
+                .map(point => [Number(point.serverId), point])
+        );
+        const remoteIds = new Set<number>();
+        const mergedRemote = remotePoints.map(remotePoint => {
+            const serverId = Number(remotePoint.id);
+            remoteIds.add(serverId);
+            const local = localByServerId.get(serverId);
+            return local
+                ? { ...remotePoint, localId: local.localId, serverId, syncStatus: local.syncStatus }
+                : { ...remotePoint, serverId, syncStatus: 'SYNCED' };
+        });
+        const localOnly = localPoints.filter(point => point.serverId == null || !remoteIds.has(Number(point.serverId)));
+        return [...localOnly, ...mergedRemote];
+    }
+
+    function handleOpenExcerciseDetails(pointID: number | string){
         navigation.navigate("pointsItens", {pointID});
     }
 
@@ -102,7 +125,6 @@ export function Points(){
                 )
             })
         }
-        console.log('Token: ', user.accessToken);
         console.log('Selected Group: ', selectedGroupValue);
         const groupFinded = Array.isArray(groups) ? groups.find(g => g.id === selectedGroupValue) : undefined;
         const subGroupFinded = Array.isArray(subGroups) ? subGroups.find(g => g.id === selectedSubGroupValue) : undefined;
@@ -134,7 +156,6 @@ export function Points(){
                 })
             }
             setShowModal(false);
-            getUserPoints();
         } catch(e){
             console.log('Erro: ', e)
             if(axios.isAxiosError(e)){
@@ -150,13 +171,37 @@ export function Points(){
     }
 
     async function getUserPoints() {
+        const requestId = ++loadRequestRef.current;
         try{
             setIsLoading(true);
-            const response = await api.get(`/inventario?dataFinal=${dataFinal}&dataInicial=${dataInicial}&pageSize=50`, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
-           if(response.data && response.data.list){
-            console.log('Response pontos: ', response.data.list);
-            setPoints(response.data.list);
-           }
+            let localPoints: PointsDTO[] = [];
+            try {
+                localPoints = await listLocalPoints(offlineUserId);
+            } catch (localError) {
+                console.warn('[offline] Não foi possível ler a listagem local', localError);
+            }
+            if (requestId === loadRequestRef.current) setPoints(localPoints);
+
+            try {
+                const response = await api.get(`/inventario?dataFinal=${dataFinal}&dataInicial=${dataInicial}&pageSize=50`, { 'headers': { 'Authorization': `Bearer ${user.accessToken}` } });
+                if(response.data && response.data.list){
+                    const remotePoints: PointsDTO[] = response.data.list;
+                    if (requestId === loadRequestRef.current) {
+                        setPoints(mergeRemoteAndLocal(remotePoints, localPoints));
+                    }
+                    try {
+                        await cacheRemotePoints(offlineUserId, remotePoints);
+                        const refreshedLocalPoints = await listLocalPoints(offlineUserId);
+                        if (requestId === loadRequestRef.current) {
+                            setPoints(mergeRemoteAndLocal(remotePoints, refreshedLocalPoints));
+                        }
+                    } catch (cacheError) {
+                        console.warn('[offline] Não foi possível atualizar o cache da listagem', cacheError);
+                    }
+                }
+            } catch (error) {
+                console.info('[offline] Usando listagem local de apontamentos');
+            }
         }catch(e){
             console.log('Erro: ', e)
             if(axios.isAxiosError(e)){
@@ -168,7 +213,7 @@ export function Points(){
                 })
             }
         }finally{
-            setIsLoading(false);
+            if (requestId === loadRequestRef.current) setIsLoading(false);
         }
     }
 
@@ -180,7 +225,7 @@ export function Points(){
         setSelectedSubGroupValue(value);
     }
 
-    async function confirmDelete(id: any){
+    async function confirmDelete(point: PointsDTO){
         Alert.alert(
         'Aviso!',
         'Você deseja deletar esse apontamento?',
@@ -190,22 +235,26 @@ export function Points(){
             onPress: () => console.log('Cancel Pressed'),
             style: 'cancel',
             },
-            {text: 'OK', onPress: () => handleDelete(id)},
+            {text: 'OK', onPress: () => handleDelete(point)},
         ],
         {cancelable: false},
         );
     }
 
-    async function handleDelete(id: number) {
+    async function handleDelete(point: PointsDTO) {
         try {
-            console.log('Deletando id: ', id);
-            
-            await api.delete(`/inventario/${id}`, {
-                headers: { Authorization: `Bearer ${user.accessToken}` }
-            });
+            if (!point.serverId && point.localId) {
+                await deleteUnsyncedPoint(offlineUserId, point.localId);
+            } else {
+                const remoteId = point.serverId ?? point.id;
+                await api.delete(`/inventario/${remoteId}`, {
+                    headers: { Authorization: `Bearer ${user.accessToken}` }
+                });
+                if (point.localId) await removeCachedPoint(offlineUserId, point.localId);
+            }
 
             setPoints(prev =>
-                prev.filter(point => point.id !== id)
+                prev.filter(current => current.localId !== point.localId)
             );
 
             toast.show({
@@ -253,7 +302,7 @@ export function Points(){
         if(user && user.hasSetGroup){
             getUserPoints();
         }
-    }, [route.params?.refresh, groupSelected]))
+    }, [route.params?.refresh, groupSelected, offlineUserId]))
 
     return (
         <VStack flex={1}>
@@ -299,7 +348,7 @@ export function Points(){
                         data={points} 
                         keyExtractor={ item => item.id.toString()}
                         renderItem={({ item }) => (
-                            <PointCard data={item} onPress={() => handleOpenExcerciseDetails(item.id)} onDelete={() => confirmDelete(item.id)}/>
+                            <PointCard data={item} onPress={() => handleOpenExcerciseDetails(item.localId ?? item.id)} onDelete={() => confirmDelete(item)}/>
                         )}
                         showsVerticalScrollIndicator={false}
                         contentContainerStyle={{ paddingBottom: 10}}
